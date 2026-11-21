@@ -84,17 +84,74 @@ export default function Detections() {
     detectionsRef.current = detections;
 
     useEffect(() => {
-        // Ids dropped before the initial GET answers, so its (stale) copy does not resurrect them.
-        const droppedDuringLoad = new Set<number>();
+        // Live events since the latest load() started: the GET's (possibly stale) copy must neither
+        // replace a live-confirmed entry nor resurrect a dropped one.
+        let loadGeneration = 0;
+        let confirmedDuringLoad = new Set<number>();
+        let droppedDuringLoad = new Set<number>();
+
+        // Fetch the backend's list and replace the map with it (plus live entries since the fetch began).
+        const load = () => {
+            const generation = ++loadGeneration;
+            confirmedDuringLoad = new Set();
+            droppedDuringLoad = new Set();
+            const confirmed = confirmedDuringLoad;
+            const dropped = droppedDuringLoad;
+            getAcmsDetections()
+                .then((list) => {
+                    if (generation !== loadGeneration) return; // superseded by a newer load
+                    setDetections((prev) => {
+                        const next = new Map<number, DetectionEntry>();
+                        for (const { image_url, ...d } of list) {
+                            if (confirmed.has(d.detection_id) || dropped.has(d.detection_id)) continue;
+                            const old = prev.get(d.detection_id);
+                            // Keep the existing entry (and its image) when it's the same detection.
+                            next.set(
+                                d.detection_id,
+                                old && old.received_at === d.received_at
+                                    ? old
+                                    : { ...d, imageSrc: image_url, isBlob: false },
+                            );
+                        }
+                        for (const id of confirmed) {
+                            const live = prev.get(id);
+                            if (live) next.set(id, live);
+                        }
+                        prev.forEach((entry, id) => {
+                            if (next.get(id) !== entry) revoke(entry);
+                        });
+                        return next;
+                    });
+                })
+                .catch((error) =>
+                    dispatch(
+                        openSnackbar({
+                            message: `Failed to load detections: ${extractAxiosError(error).message}`,
+                            severity: "error",
+                        }),
+                    ),
+                );
+        };
 
         const onConnect = () => {
             setSocketConnected(true);
             getAcmsLinkStatus().then(setLinkStatus).catch(console.error);
+            load(); // events emitted while the socket was down were missed
+        };
+        // The backend's ACMS link (re)connected and cleared its store; ACMS is re-sending everything.
+        const onReset = () => {
+            setDetections((prev) => {
+                prev.forEach(revoke);
+                return new Map();
+            });
+            load();
         };
         const onDisconnect = () => setSocketConnected(false);
         const onConfirmed = (data: AcmsDetection & { image: ArrayBuffer }) => {
             const { image, ...fields } = data;
             const imageSrc = URL.createObjectURL(new Blob([image], { type: "image/jpeg" }));
+            confirmedDuringLoad.add(fields.detection_id);
+            droppedDuringLoad.delete(fields.detection_id);
             setDetections((prev) => {
                 const next = new Map(prev);
                 revoke(prev.get(fields.detection_id));
@@ -104,6 +161,7 @@ export default function Detections() {
         };
         const onDropped = ({ detection_id }: { detection_id: number }) => {
             droppedDuringLoad.add(detection_id);
+            confirmedDuringLoad.delete(detection_id);
             setDetections((prev) => {
                 if (!prev.has(detection_id)) return prev;
                 const next = new Map(prev);
@@ -122,29 +180,11 @@ export default function Detections() {
         socket.on("acms_link_status", setLinkStatus);
         socket.on("detection_confirmed", onConfirmed);
         socket.on("detection_dropped", onDropped);
+        socket.on("detections_reset", onReset);
         socket.on("pickup_status", onPickupStatus);
 
         getAcmsLinkStatus().then(setLinkStatus).catch(console.error);
-        getAcmsDetections()
-            .then((list) =>
-                setDetections((prev) => {
-                    const next = new Map(prev);
-                    for (const { image_url, ...d } of list) {
-                        // A live event already delivered (or dropped) it: that copy is newer.
-                        if (next.has(d.detection_id) || droppedDuringLoad.has(d.detection_id)) continue;
-                        next.set(d.detection_id, { ...d, imageSrc: image_url, isBlob: false });
-                    }
-                    return next;
-                }),
-            )
-            .catch((error) =>
-                dispatch(
-                    openSnackbar({
-                        message: `Failed to load detections: ${extractAxiosError(error).message}`,
-                        severity: "error",
-                    }),
-                ),
-            );
+        load();
 
         return () => {
             socket.off("connect", onConnect);
@@ -152,6 +192,7 @@ export default function Detections() {
             socket.off("acms_link_status", setLinkStatus);
             socket.off("detection_confirmed", onConfirmed);
             socket.off("detection_dropped", onDropped);
+            socket.off("detections_reset", onReset);
             socket.off("pickup_status", onPickupStatus);
             detectionsRef.current.forEach(revoke);
         };

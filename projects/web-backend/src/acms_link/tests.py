@@ -188,6 +188,27 @@ class ConnectionLoopTest(SimpleTestCase):
         self.assertIn(DISCONNECTED, self.states)
         self.assertNotIn(KICKED, self.states)
 
+    async def test_on_connect_runs_each_connect_before_frames(self):
+        async def script(ws, n):
+            await ws.send(encode_frame("hello", {"n": n}))
+            await asyncio.sleep(0.1)
+            if n == 1:
+                await ws.close(1000)
+            else:
+                await ws.wait_closed()
+
+        async with FakeAcms(script) as server:
+            link = self.make_link(server.url)
+            log = []
+            link.on_connect(lambda: log.append("connect"))
+            link.on("hello")(AsyncMock(side_effect=lambda d, p: log.append(d["n"])))
+            link.start()
+            try:
+                await wait_until(lambda: len(log) == 4)
+            finally:
+                await link.stop()
+        self.assertEqual(log, ["connect", 1, "connect", 2])
+
     async def test_retries_when_unreachable(self):
         link = self.make_link("ws://127.0.0.1:1/ws")
         link.start()
@@ -263,6 +284,15 @@ class HandlersAndEndpointsTest(SimpleTestCase):
             self.sent[-1], ("detection_dropped", {"detection_id": 3, "reason": "acms"})
         )
         self.assertEqual(len(handlers.detections), 0)
+
+    async def test_connect_clears_store_and_emits_reset(self):
+        await handlers.acms.dispatch(
+            encode_frame("detection_confirmed", DETECTION, JPEG)
+        )
+        self.assertEqual(len(handlers.detections), 1)
+        await handlers.acms._notify_connected()
+        self.assertEqual(len(handlers.detections), 0)
+        self.assertEqual(self.sent[-1], ("detections_reset", {}))
 
     async def test_pickup_status_relayed(self):
         status = {"detection_id": 3, "state": "descending", "message": "2 m to go"}

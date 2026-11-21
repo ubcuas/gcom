@@ -10,6 +10,10 @@ the raw bytes of a binary frame or None for a text frame:
     @acms.on("detection_confirmed")
     async def on_detection(data, payload): ...
 
+`@acms.on_connect` listeners run after each successful (re)connect, before any frame from that
+connection is dispatched. ACMS re-sends its current state (every confirmed detection) on each
+connect, so listeners use this to discard state from the previous connection.
+
 The link reconnects with exponential backoff after any failure or close, except close code
 4001: ACMS sends that to the old client when a newer GCS connects. Reconnecting would kick
 the other client in turn, so the link stops and reports the state "kicked".
@@ -38,6 +42,7 @@ KICKED = "kicked"
 
 Handler = Callable[[dict[str, Any], bytes | None], Awaitable[None]]
 StatusListener = Callable[[dict[str, Any]], Awaitable[None] | None]
+ConnectListener = Callable[[], Awaitable[None] | None]
 
 _HEADER_LEN = struct.Struct(">I")
 
@@ -107,6 +112,7 @@ class AcmsLink:
         self.connect_timeout = connect_timeout
         self._handlers: dict[str, Handler] = {}
         self._status_listeners: list[StatusListener] = []
+        self._connect_listeners: list[ConnectListener] = []
         self._unknown_types: set[str] = set()
         self._task: asyncio.Task | None = None
         self._status: dict[str, Any] = self._make_status(DISCONNECTED, "not started")
@@ -126,6 +132,20 @@ class AcmsLink:
         """Decorator: call `listener(status)` whenever the link state changes."""
         self._status_listeners.append(listener)
         return listener
+
+    def on_connect(self, listener: ConnectListener) -> ConnectListener:
+        """Decorator: call `listener()` after each successful connect, before its first frame."""
+        self._connect_listeners.append(listener)
+        return listener
+
+    async def _notify_connected(self) -> None:
+        for listener in self._connect_listeners:
+            try:
+                result = listener()
+                if asyncio.iscoroutine(result):
+                    await result
+            except Exception:
+                logger.exception("ACMS link connect listener failed")
 
     # -- state --------------------------------------------------------------------------
 
@@ -190,6 +210,7 @@ class AcmsLink:
 
             backoff = self.min_backoff
             logger.info("ACMS link connected to %s", self.url)
+            await self._notify_connected()
             await self._set_status(CONNECTED, "")
             code, reason = await self._read(ws)
 

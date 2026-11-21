@@ -5,6 +5,8 @@ Socket.IO events emitted to the frontend:
   detection_confirmed  {detection_id, bbox, image_width, image_height, confidence, stamp,
                         received_at, image: <JPEG bytes as a binary attachment>}
   detection_dropped    {"detection_id", "reason"}   reason: "acms" or "evicted"
+  detections_reset     {}  the link (re)connected and the store was cleared; ACMS now re-sends every
+                       confirmed detection. Clients should drop their list and re-fetch it.
   pickup_status        {"detection_id", "state", "message"} as sent by ACMS
 """
 
@@ -38,6 +40,14 @@ def detection_fields(detection: Detection) -> dict:
 @acms.on_status
 def relay_status(status: dict) -> None:
     relay.send("acms_link_status", status)
+
+
+@acms.on_connect
+def reset_detections() -> None:
+    # ACMS re-sends every currently confirmed detection after we connect; anything it dropped while
+    # the link was down would otherwise linger here forever.
+    detections.clear()
+    relay.send("detections_reset", {})
 
 
 @acms.on("detection_confirmed")
