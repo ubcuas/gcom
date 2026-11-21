@@ -205,7 +205,12 @@ class AcmsLink:
                 await self._set_status(KICKED, message)
                 return
 
-            detail = f"connection closed (code {code}{', ' + reason if reason else ''})"
+            if code is None:
+                detail = "connection lost (no close frame)"
+            else:
+                detail = (
+                    f"connection closed (code {code}{', ' + reason if reason else ''})"
+                )
             logger.warning("ACMS link: %s; reconnecting in %.1f s", detail, backoff)
             await self._set_status(DISCONNECTED, detail)
             await asyncio.sleep(backoff)
