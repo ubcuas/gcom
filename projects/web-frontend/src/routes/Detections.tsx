@@ -182,6 +182,8 @@ export default function Detections() {
         socket.on("detection_dropped", onDropped);
         socket.on("detections_reset", onReset);
         socket.on("pickup_status", onPickupStatus);
+        // The socket may have connected between the first render and registering onConnect above.
+        setSocketConnected(socket.connected);
 
         getAcmsLinkStatus().then(setLinkStatus).catch(console.error);
         load();
