@@ -15,6 +15,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from acms_link.link import ws_url_from_commands_url
+
 load_dotenv()
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -61,6 +63,7 @@ INSTALLED_APPS = [
     "vision.apps.VisionConfig",
     "rosbridge.apps.RosbridgeConfig",
     "acms_commands.apps.AcmsCommandsConfig",
+    "acms_link.apps.AcmsLinkConfig",
 ]
 
 MIDDLEWARE = [
@@ -101,6 +104,10 @@ ROSBRIDGE_URL = os.getenv("ROSBRIDGE_URL", "ws://localhost:9091")
 # GCSCommandsServer HTTP flight commands on the aircraft (ACMS), used by acms_commands.
 # Same hosts as above on port 8091, e.g. http://host.docker.internal:8091 from docker compose.
 ACMS_COMMANDS_URL = os.getenv("ACMS_COMMANDS_URL", "http://localhost:8091")
+
+# GCS-data WebSocket on the same ACMS server (detections, pickup status), used by acms_link.
+# Defaults to ACMS_COMMANDS_URL's host and port with ws:// and path /ws. Empty disables the link.
+ACMS_WS_URL = os.getenv("ACMS_WS_URL", ws_url_from_commands_url(ACMS_COMMANDS_URL))
 
 
 # Database
@@ -154,6 +161,14 @@ STATIC_URL = "static/"
 # https://docs.djangoproject.com/en/5.0/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Show the ACMS link's connect/disconnect/kick messages in the server console.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {"acms_link": {"handlers": ["console"], "level": "INFO", "propagate": False}},
+}
 
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
