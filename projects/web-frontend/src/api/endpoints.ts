@@ -192,3 +192,30 @@ export const acmsArm = async (arm: boolean): Promise<AcmsCommandResult> => (awai
 export const acmsStartMission = async (): Promise<AcmsCommandResult> => (await api.post("/acms/start_mission")).data;
 
 export const acmsRtl = async (): Promise<AcmsCommandResult> => (await api.post("/acms/rtl")).data;
+
+// Fly to a confirmed detection and pick it up. Progress then arrives as pickup_status socket events.
+export const acmsAutonomousPickup = async (detectionId: number): Promise<AcmsCommandResult> =>
+    (await api.post("/acms/autonomous_pickup", { detection_id: detectionId })).data;
+
+// The backend's WebSocket link to ACMS. "kicked" means another GCS client took over (close code 4001)
+// and the backend will not reconnect until restarted.
+export type AcmsLinkState = "connecting" | "connected" | "disconnected" | "kicked";
+export type AcmsLinkStatus = { state: AcmsLinkState; reason: string; url: string | null; since: number };
+
+export const getAcmsLinkStatus = async (): Promise<AcmsLinkStatus> => (await api.get("/acms/link_status")).data;
+
+// A detection confirmed by ACMS object detection. bbox is [x1, y1, x2, y2] in pixels of the
+// image_width x image_height frame.
+export type AcmsDetection = {
+    detection_id: number;
+    bbox: [number, number, number, number];
+    image_width: number;
+    image_height: number;
+    confidence: number;
+    stamp: number;
+    received_at: number;
+};
+
+// Current detections, oldest first; each image is a separate JPEG at image_url.
+export const getAcmsDetections = async (): Promise<(AcmsDetection & { image_url: string })[]> =>
+    (await api.get("/acms/detections")).data.detections;

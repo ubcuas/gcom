@@ -1,4 +1,4 @@
-import { EditLocationAlt, FlightTakeoff } from "@mui/icons-material";
+import { Egg, EditLocationAlt, FlightTakeoff } from "@mui/icons-material";
 import Home from "@mui/icons-material/Home";
 import MapIcon from "@mui/icons-material/Map";
 import Settings from "@mui/icons-material/Settings";
@@ -11,9 +11,10 @@ const linkMap: Record<string, number> = {
     "": 0,
     map: 1,
     "flight-commands": 2,
-    queue: 3,
-    "webrtc-test": 4,
-    settings: 5,
+    detections: 3,
+    queue: 4,
+    "webrtc-test": 5,
+    settings: 6,
 };
 
 export default function Nav() {
@@ -80,6 +81,14 @@ export default function Nav() {
                     }}
                     label={<FlightTakeoff />}
                     href="/flight-commands"
+                    LinkComponent={Link}
+                />
+                <Tab
+                    sx={{
+                        minWidth: 0,
+                    }}
+                    label={<Egg />}
+                    href="/detections"
                     LinkComponent={Link}
                 />
                 {/* <Tab
