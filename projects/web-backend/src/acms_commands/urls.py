@@ -9,4 +9,5 @@ urlpatterns = [
     path("arm", views.arm, name="acms_arm"),
     path("start_mission", views.start_mission, name="acms_start_mission"),
     path("rtl", views.rtl, name="acms_rtl"),
+    path("autonomous_pickup", views.autonomous_pickup, name="acms_autonomous_pickup"),
 ]

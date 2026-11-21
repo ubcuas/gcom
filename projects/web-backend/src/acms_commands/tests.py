@@ -30,6 +30,7 @@ class AcmsCommandsTest(SimpleTestCase):
             ("arm", {"arm": True}),
             ("start_mission", None),
             ("rtl", None),
+            ("autonomous_pickup", {"detection_id": 7}),
         ]
         for path, body in cases:
             with self.subTest(path=path):

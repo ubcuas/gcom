@@ -87,3 +87,13 @@ def start_mission(request):
 def rtl(request):
     """Return to launch: fly home and land."""
     return _forward(request, "rtl")
+
+
+@csrf_exempt
+@require_POST
+def autonomous_pickup(request):
+    """{"detection_id": int}: fly to a confirmed detection and pick it up.
+
+    Progress arrives afterwards as pickup_status messages over the ACMS link (acms_link).
+    """
+    return _forward(request, "autonomous_pickup")
