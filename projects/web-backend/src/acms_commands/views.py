@@ -92,7 +92,10 @@ def rtl(request):
 @csrf_exempt
 @require_POST
 def autonomous_pickup(request):
-    """{"detection_id": int}: fly to a confirmed detection and pick it up.
+    """{"detection_id": int, "target": [x, y, z]}: fly to a detection and pick it up.
+
+    target is the detection_confirmed target (ArduPilot local ENU, m); ACMS keeps no detection
+    state, so this works for detections it no longer tracks.
 
     Progress arrives afterwards as pickup_status messages over the ACMS link (acms_link).
     """

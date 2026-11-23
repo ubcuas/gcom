@@ -1,4 +1,8 @@
-"""In-memory detections received from ACMS, so the frontend can reload its page without losing them."""
+"""In-memory detections received from ACMS, so the frontend can reload its page without losing them.
+
+Only detections ACMS currently tracks are kept: one it stops tracking (detection_dropped) is removed,
+and the whole store is cleared when the link (re)connects (ACMS then re-sends what it still tracks).
+"""
 
 import threading
 import time
@@ -12,7 +16,7 @@ class Detection:
     detection_id: int
     data: dict[str, Any]
     jpeg: bytes
-    received_at: float = field(default_factory=time.time)
+    received_at: float = field(default_factory=time.time)  # first time this id was confirmed
 
 
 class DetectionStore:
@@ -27,9 +31,12 @@ class DetectionStore:
         self._lock = threading.Lock()
 
     def add(self, detection: Detection) -> list[int]:
-        """Insert or replace (moving it to newest); return ids evicted to stay within capacity."""
+        """Insert, or replace in place keeping the original received_at (so order stays oldest first).
+        Return ids evicted (oldest first) to stay within capacity."""
         with self._lock:
-            self._items.pop(detection.detection_id, None)
+            old = self._items.get(detection.detection_id)
+            if old is not None:
+                detection.received_at = old.received_at
             self._items[detection.detection_id] = detection
             evicted = []
             while len(self._items) > self.capacity:

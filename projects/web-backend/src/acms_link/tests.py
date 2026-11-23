@@ -28,6 +28,8 @@ DETECTION = {
     "image_height": 480,
     "confidence": 0.9,
     "stamp": 12.5,
+    "target": [1.0, 2.0, 0.1],
+    "drone_position": [1.2, 2.1, 3.0],
 }
 
 
@@ -220,16 +222,17 @@ class ConnectionLoopTest(SimpleTestCase):
 
 
 class DetectionStoreTest(SimpleTestCase):
-    def test_capacity_evicts_oldest_and_replace_moves_to_newest(self):
+    def test_capacity_evicts_oldest_and_replace_keeps_position(self):
         store = DetectionStore(capacity=2)
         self.assertEqual(store.add(Detection(1, {}, b"1")), [])
         self.assertEqual(store.add(Detection(2, {}, b"2")), [])
-        self.assertEqual(store.add(Detection(1, {}, b"1b")), [])  # replace, now newest
-        self.assertEqual(store.add(Detection(3, {}, b"3")), [2])
-        self.assertEqual([d.detection_id for d in store.list()], [1, 3])
-        self.assertEqual(store.get(1).jpeg, b"1b")
-        self.assertIsNotNone(store.remove(1))
-        self.assertIsNone(store.remove(1))
+        self.assertEqual(store.add(Detection(1, {}, b"1b")), [])  # replace, still oldest
+        self.assertEqual(store.add(Detection(3, {}, b"3")), [1])
+        self.assertEqual([d.detection_id for d in store.list()], [2, 3])
+        self.assertEqual(store.add(Detection(2, {}, b"2b")), [])
+        self.assertEqual(store.get(2).jpeg, b"2b")
+        self.assertIsNotNone(store.remove(2))
+        self.assertIsNone(store.remove(2))
 
 
 class RelayTest(SimpleTestCase):
@@ -276,6 +279,8 @@ class HandlersAndEndpointsTest(SimpleTestCase):
         self.assertEqual(event, "detection_confirmed")
         self.assertEqual(data["image"], JPEG)
         self.assertEqual(data["bbox"], DETECTION["bbox"])
+        self.assertEqual(data["target"], DETECTION["target"])
+        self.assertEqual(data["drone_position"], DETECTION["drone_position"])
 
         await handlers.acms.dispatch(
             encode_frame("detection_dropped", {"detection_id": 3})
@@ -285,14 +290,32 @@ class HandlersAndEndpointsTest(SimpleTestCase):
         )
         self.assertEqual(len(handlers.detections), 0)
 
-    async def test_connect_clears_store_and_emits_reset(self):
+        n = len(self.sent)
+        await handlers.acms.dispatch(
+            encode_frame("detection_dropped", {"detection_id": 99})
+        )
+        self.assertEqual(len(self.sent), n)  # unknown id: nothing relayed
+
+    async def test_connect_clears_store_and_emits_event(self):
         await handlers.acms.dispatch(
             encode_frame("detection_confirmed", DETECTION, JPEG)
         )
         self.assertEqual(len(handlers.detections), 1)
         await handlers.acms._notify_connected()
         self.assertEqual(len(handlers.detections), 0)
-        self.assertEqual(self.sent[-1], ("detections_reset", {}))
+        self.assertEqual(self.sent[-1], ("detections_cleared", {}))
+
+    async def test_reconfirm_keeps_received_at_and_order(self):
+        for i in (1, 2):
+            await handlers.acms.dispatch(
+                encode_frame("detection_confirmed", {**DETECTION, "detection_id": i}, JPEG)
+            )
+        first_seen = handlers.detections.get(1).received_at
+        await handlers.acms.dispatch(
+            encode_frame("detection_confirmed", {**DETECTION, "detection_id": 1}, JPEG)
+        )
+        self.assertEqual(handlers.detections.get(1).received_at, first_seen)
+        self.assertEqual([d.detection_id for d in handlers.detections.list()], [1, 2])
 
     async def test_pickup_status_relayed(self):
         status = {"detection_id": 3, "state": "descending", "message": "2 m to go"}
@@ -319,6 +342,7 @@ class HandlersAndEndpointsTest(SimpleTestCase):
         [detection] = body["detections"]
         self.assertEqual(detection["detection_id"], 3)
         self.assertEqual(detection["bbox"], [10, 20, 50, 80])
+        self.assertEqual(detection["target"], [1.0, 2.0, 0.1])
         self.assertTrue(detection["image_url"].endswith("/api/acms/detections/3/image"))
         self.assertNotIn("image", detection)
 

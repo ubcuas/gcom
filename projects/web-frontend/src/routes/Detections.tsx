@@ -1,4 +1,4 @@
-import { Alert, AlertTitle, Box, Button, Paper, Stack, Typography } from "@mui/material";
+import { Alert, AlertTitle, Box, Button, Pagination, Paper, Stack, Typography } from "@mui/material";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
     AcmsDetection,
@@ -6,6 +6,7 @@ import {
     acmsAutonomousPickup,
     getAcmsDetections,
     getAcmsLinkStatus,
+    Vec3,
 } from "../api/endpoints";
 import { socket } from "../api/socket";
 import ImageAnnotationOverlay, { BoundingBox } from "../components/ImageAnnotationOverlay";
@@ -15,16 +16,21 @@ import { extractAxiosError } from "../utils/errorHandling";
 
 // imageSrc is either the backend's image URL (initial load) or a Blob URL made from the JPEG bytes
 // of a live detection_confirmed event; Blob URLs are revoked when the detection goes away.
+// Only detections ACMS currently tracks are kept: a dropped one (no longer tracked, or evicted) is
+// removed from the map along with its image and pickup result.
 type DetectionEntry = AcmsDetection & { imageSrc: string; isBlob: boolean };
 type PickupResult = { success: boolean; message: string };
 type PickupStatus = { detection_id: number; state: string; message: string; time: string };
 
 const MAX_PICKUP_STATUSES = 50;
+const PAGE_SIZE = 5;
 const noop = () => {};
 
 const revoke = (entry?: DetectionEntry) => {
     if (entry?.isBlob) URL.revokeObjectURL(entry.imageSrc);
 };
+
+const formatVec = (v: Vec3) => `(${v.map((c) => c.toFixed(2)).join(", ")})`;
 
 const normalizedBbox = (d: AcmsDetection): BoundingBox => {
     const [x1, y1, x2, y2] = d.bbox;
@@ -69,7 +75,8 @@ function LinkBanner({ status, socketConnected }: { status: AcmsLinkStatus | null
 
 /**
  * Detections confirmed by the aircraft's object detection (ACMS), relayed live by the backend.
- * Each card can trigger an autonomous pickup; its progress shows under "Pickup status".
+ * Shown longest-held first, PAGE_SIZE per page. Each card can trigger an autonomous pickup; its
+ * progress shows under "Pickup status".
  */
 export default function Detections() {
     const dispatch = useAppDispatch();
@@ -79,31 +86,29 @@ export default function Detections() {
     const [busyId, setBusyId] = useState<number | null>(null);
     const [results, setResults] = useState<Record<number, PickupResult>>({});
     const [pickupStatuses, setPickupStatuses] = useState<PickupStatus[]>([]);
+    const [page, setPage] = useState(1);
     // Lets the unmount cleanup revoke whatever Blob URLs are current.
     const detectionsRef = useRef(detections);
     detectionsRef.current = detections;
 
     useEffect(() => {
-        // Live events since the latest load() started: the GET's (possibly stale) copy must neither
-        // replace a live-confirmed entry nor resurrect a dropped one.
+        // IDs with a live event since the latest load() started: for those the live state wins over the
+        // GET's (possibly stale) copy, so it can neither undo a confirm nor resurrect a dropped detection.
         let loadGeneration = 0;
-        let confirmedDuringLoad = new Set<number>();
-        let droppedDuringLoad = new Set<number>();
+        let liveDuringLoad = new Set<number>();
 
         // Fetch the backend's list and replace the map with it (plus live entries since the fetch began).
         const load = () => {
             const generation = ++loadGeneration;
-            confirmedDuringLoad = new Set();
-            droppedDuringLoad = new Set();
-            const confirmed = confirmedDuringLoad;
-            const dropped = droppedDuringLoad;
+            liveDuringLoad = new Set();
+            const live = liveDuringLoad;
             getAcmsDetections()
                 .then((list) => {
                     if (generation !== loadGeneration) return; // superseded by a newer load
                     setDetections((prev) => {
                         const next = new Map<number, DetectionEntry>();
                         for (const { image_url, ...d } of list) {
-                            if (confirmed.has(d.detection_id) || dropped.has(d.detection_id)) continue;
+                            if (live.has(d.detection_id)) continue;
                             const old = prev.get(d.detection_id);
                             // Keep the existing entry (and its image) when it's the same detection.
                             next.set(
@@ -113,13 +118,14 @@ export default function Detections() {
                                     : { ...d, imageSrc: image_url, isBlob: false },
                             );
                         }
-                        for (const id of confirmed) {
-                            const live = prev.get(id);
-                            if (live) next.set(id, live);
+                        for (const id of live) {
+                            const entry = prev.get(id);
+                            if (entry) next.set(id, entry);
                         }
                         prev.forEach((entry, id) => {
                             if (next.get(id) !== entry) revoke(entry);
                         });
+                        pruneResults(next);
                         return next;
                     });
                 })
@@ -138,20 +144,28 @@ export default function Detections() {
             getAcmsLinkStatus().then(setLinkStatus).catch(console.error);
             load(); // events emitted while the socket was down were missed
         };
-        // The backend's ACMS link (re)connected and cleared its store; ACMS is re-sending everything.
-        const onReset = () => {
+        // Drop pickup results of detections that are gone.
+        const pruneResults = (kept: Map<number, DetectionEntry>) =>
+            setResults((prev) => {
+                const ids = Object.keys(prev).map(Number);
+                if (ids.every((id) => kept.has(id))) return prev;
+                return Object.fromEntries(ids.filter((id) => kept.has(id)).map((id) => [id, prev[id]]));
+            });
+        // The backend's ACMS link (re)connected and cleared its store; ACMS is re-sending everything it
+        // still tracks.
+        const onCleared = () => {
             setDetections((prev) => {
                 prev.forEach(revoke);
                 return new Map();
             });
+            setResults({});
             load();
         };
         const onDisconnect = () => setSocketConnected(false);
         const onConfirmed = (data: AcmsDetection & { image: ArrayBuffer }) => {
             const { image, ...fields } = data;
             const imageSrc = URL.createObjectURL(new Blob([image], { type: "image/jpeg" }));
-            confirmedDuringLoad.add(fields.detection_id);
-            droppedDuringLoad.delete(fields.detection_id);
+            liveDuringLoad.add(fields.detection_id);
             setDetections((prev) => {
                 const next = new Map(prev);
                 revoke(prev.get(fields.detection_id));
@@ -159,15 +173,21 @@ export default function Detections() {
                 return next;
             });
         };
-        const onDropped = ({ detection_id }: { detection_id: number }) => {
-            droppedDuringLoad.add(detection_id);
-            confirmedDuringLoad.delete(detection_id);
+        // ACMS stopped tracking it (reason "acms") or the backend evicted it (reason "evicted").
+        const onDropped = ({ detection_id }: { detection_id: number; reason: string }) => {
+            liveDuringLoad.add(detection_id);
             setDetections((prev) => {
-                if (!prev.has(detection_id)) return prev;
+                const entry = prev.get(detection_id);
+                if (!entry) return prev;
+                revoke(entry);
                 const next = new Map(prev);
-                revoke(prev.get(detection_id));
                 next.delete(detection_id);
                 return next;
+            });
+            setResults((prev) => {
+                if (!(detection_id in prev)) return prev;
+                const { [detection_id]: _, ...rest } = prev;
+                return rest;
             });
         };
         const onPickupStatus = (data: Omit<PickupStatus, "time">) =>
@@ -180,7 +200,7 @@ export default function Detections() {
         socket.on("acms_link_status", setLinkStatus);
         socket.on("detection_confirmed", onConfirmed);
         socket.on("detection_dropped", onDropped);
-        socket.on("detections_reset", onReset);
+        socket.on("detections_cleared", onCleared);
         socket.on("pickup_status", onPickupStatus);
         // The socket may have connected between the first render and registering onConnect above.
         setSocketConnected(socket.connected);
@@ -194,18 +214,18 @@ export default function Detections() {
             socket.off("acms_link_status", setLinkStatus);
             socket.off("detection_confirmed", onConfirmed);
             socket.off("detection_dropped", onDropped);
-            socket.off("detections_reset", onReset);
+            socket.off("detections_cleared", onCleared);
             socket.off("pickup_status", onPickupStatus);
             detectionsRef.current.forEach(revoke);
         };
     }, [dispatch]);
 
     const triggerPickup = useCallback(
-        async (detectionId: number) => {
+        async (detectionId: number, target: Vec3) => {
             setBusyId(detectionId);
             let result: PickupResult;
             try {
-                result = await acmsAutonomousPickup(detectionId);
+                result = await acmsAutonomousPickup(detectionId, target);
             } catch (error) {
                 result = { success: false, message: extractAxiosError(error).message };
             } finally {
@@ -223,7 +243,15 @@ export default function Detections() {
         [dispatch],
     );
 
-    const entries = [...detections.values()].reverse(); // newest first
+    // Longest-held first (received_at is when the backend first saw it).
+    const entries = [...detections.values()].sort((a, b) => a.received_at - b.received_at);
+    const pageCount = Math.max(1, Math.ceil(entries.length / PAGE_SIZE));
+    // Detections leaving can shrink the page count under the current page.
+    useEffect(() => {
+        if (page > pageCount) setPage(pageCount);
+    }, [page, pageCount]);
+    const currentPage = Math.min(page, pageCount);
+    const pageEntries = entries.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
     return (
         <Box sx={{ p: 4, width: "100%" }}>
@@ -233,51 +261,69 @@ export default function Detections() {
 
                 {entries.length === 0 ? (
                     <Typography variant="body2" color="text.secondary">
-                        No confirmed detections.
+                        No detections.
                     </Typography>
                 ) : (
-                    <Box
-                        sx={{
-                            display: "grid",
-                            gridTemplateColumns: "repeat(auto-fill, minmax(360px, 1fr))",
-                            gap: 2,
-                        }}
-                    >
-                        {entries.map((d) => {
-                            const result = results[d.detection_id];
-                            return (
-                                <Paper key={d.detection_id} variant="outlined" sx={{ p: 2 }}>
-                                    <Stack spacing={1}>
-                                        <ImageAnnotationOverlay
-                                            imageSrc={d.imageSrc}
-                                            annotations={[]}
-                                            recordId={String(d.detection_id)}
-                                            boundingBox={normalizedBbox(d)}
-                                            onAddAnnotation={noop}
-                                            onUndo={noop}
-                                            onDeleteAnnotation={noop}
-                                        />
-                                        <Typography variant="subtitle1">
-                                            Detection {d.detection_id} · confidence {(d.confidence * 100).toFixed(0)}%
-                                        </Typography>
-                                        <Button
-                                            variant="contained"
-                                            color="warning"
-                                            disabled={busyId !== null}
-                                            onClick={() => triggerPickup(d.detection_id)}
-                                        >
-                                            {busyId === d.detection_id ? "Requesting…" : "Trigger autonomous pickup"}
-                                        </Button>
-                                        {result && (
-                                            <Alert severity={result.success ? "success" : "error"}>
-                                                {result.message}
-                                            </Alert>
-                                        )}
-                                    </Stack>
-                                </Paper>
-                            );
-                        })}
-                    </Box>
+                    <Stack spacing={2}>
+                        <Box
+                            sx={{
+                                display: "grid",
+                                gridTemplateColumns: "repeat(auto-fill, minmax(360px, 1fr))",
+                                gap: 2,
+                            }}
+                        >
+                            {pageEntries.map((d) => {
+                                const result = results[d.detection_id];
+                                return (
+                                    <Paper key={d.detection_id} variant="outlined" sx={{ p: 2 }}>
+                                        <Stack spacing={1}>
+                                            <ImageAnnotationOverlay
+                                                imageSrc={d.imageSrc}
+                                                annotations={[]}
+                                                recordId={String(d.detection_id)}
+                                                boundingBox={normalizedBbox(d)}
+                                                onAddAnnotation={noop}
+                                                onUndo={noop}
+                                                onDeleteAnnotation={noop}
+                                            />
+                                            <Typography variant="subtitle1">
+                                                Detection {d.detection_id} · confidence{" "}
+                                                {(d.confidence * 100).toFixed(0)}%
+                                            </Typography>
+                                            <Typography variant="body2" color="text.secondary">
+                                                {d.target
+                                                    ? `Target ${formatVec(d.target)} m (local ENU)`
+                                                    : "No 3D target from ACMS; pickup unavailable"}
+                                            </Typography>
+                                            <Button
+                                                variant="contained"
+                                                color="warning"
+                                                disabled={busyId !== null || !d.target}
+                                                onClick={() => d.target && triggerPickup(d.detection_id, d.target)}
+                                            >
+                                                {busyId === d.detection_id
+                                                    ? "Requesting…"
+                                                    : "Trigger autonomous pickup"}
+                                            </Button>
+                                            {result && (
+                                                <Alert severity={result.success ? "success" : "error"}>
+                                                    {result.message}
+                                                </Alert>
+                                            )}
+                                        </Stack>
+                                    </Paper>
+                                );
+                            })}
+                        </Box>
+                        {pageCount > 1 && (
+                            <Pagination
+                                count={pageCount}
+                                page={currentPage}
+                                onChange={(_, value) => setPage(value)}
+                                sx={{ alignSelf: "center" }}
+                            />
+                        )}
+                    </Stack>
                 )}
 
                 <Paper variant="outlined" sx={{ p: 2 }}>

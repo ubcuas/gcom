@@ -193,9 +193,11 @@ export const acmsStartMission = async (): Promise<AcmsCommandResult> => (await a
 
 export const acmsRtl = async (): Promise<AcmsCommandResult> => (await api.post("/acms/rtl")).data;
 
-// Fly to a confirmed detection and pick it up. Progress then arrives as pickup_status socket events.
-export const acmsAutonomousPickup = async (detectionId: number): Promise<AcmsCommandResult> =>
-    (await api.post("/acms/autonomous_pickup", { detection_id: detectionId })).data;
+// Fly to a detection and pick it up. target is the detection's own target, sent back so ACMS needs
+// no detection state (works for detections it no longer tracks). Progress then arrives as
+// pickup_status socket events.
+export const acmsAutonomousPickup = async (detectionId: number, target: Vec3): Promise<AcmsCommandResult> =>
+    (await api.post("/acms/autonomous_pickup", { detection_id: detectionId, target })).data;
 
 // The backend's WebSocket link to ACMS. "kicked" means another GCS client took over (close code 4001)
 // and the backend will not reconnect until restarted.
@@ -204,8 +206,13 @@ export type AcmsLinkStatus = { state: AcmsLinkState; reason: string; url: string
 
 export const getAcmsLinkStatus = async (): Promise<AcmsLinkStatus> => (await api.get("/acms/link_status")).data;
 
+export type Vec3 = [number, number, number];
+
 // A detection confirmed by ACMS object detection. bbox is [x1, y1, x2, y2] in pixels of the
-// image_width x image_height frame.
+// image_width x image_height frame. target (detection centroid) and drone_position (aircraft at the
+// image stamp) are [x, y, z] metres in the ArduPilot local ENU frame (MAVROS local frame).
+// received_at: when the backend first received it (seconds since epoch). Only detections ACMS
+// currently tracks are listed.
 export type AcmsDetection = {
     detection_id: number;
     bbox: [number, number, number, number];
@@ -213,6 +220,8 @@ export type AcmsDetection = {
     image_height: number;
     confidence: number;
     stamp: number;
+    target?: Vec3; // absent from older ACMS builds; pickup needs it
+    drone_position?: Vec3;
     received_at: number;
 };
 

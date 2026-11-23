@@ -3,10 +3,14 @@
 Socket.IO events emitted to the frontend:
   acms_link_status     {"state": connecting|connected|disconnected|kicked, "reason", "url", "since"}
   detection_confirmed  {detection_id, bbox, image_width, image_height, confidence, stamp,
-                        received_at, image: <JPEG bytes as a binary attachment>}
-  detection_dropped    {"detection_id", "reason"}   reason: "acms" or "evicted"
-  detections_reset     {}  the link (re)connected and the store was cleared; ACMS now re-sends every
-                       confirmed detection. Clients should drop their list and re-fetch it.
+                        target, drone_position, received_at,
+                        image: <JPEG bytes as a binary attachment>}
+                       target / drone_position: [x, y, z] m, ArduPilot local ENU (MAVROS local frame)
+  detection_dropped    {"detection_id", "reason"}
+                       removed from the store. reason "acms": ACMS stopped tracking it;
+                       "evicted": store capacity.
+  detections_cleared   {}  the link (re)connected and the store was cleared; ACMS re-sends every
+                       detection it still tracks. Clients should clear their list and re-fetch it.
   pickup_status        {"detection_id", "state", "message"} as sent by ACMS
 """
 
@@ -43,11 +47,11 @@ def relay_status(status: dict) -> None:
 
 
 @acms.on_connect
-def reset_detections() -> None:
-    # ACMS re-sends every currently confirmed detection after we connect; anything it dropped while
-    # the link was down would otherwise linger here forever.
+def clear_detections() -> None:
+    # ACMS re-sends every detection it still tracks after we connect; anything it dropped while the
+    # link was down would otherwise linger forever.
     detections.clear()
-    relay.send("detections_reset", {})
+    relay.send("detections_cleared", {})
 
 
 @acms.on("detection_confirmed")
@@ -69,8 +73,8 @@ async def on_detection_confirmed(data: dict, payload: bytes | None) -> None:
 @acms.on("detection_dropped")
 async def on_detection_dropped(data: dict, _payload: bytes | None) -> None:
     detection_id = int(data["detection_id"])
-    detections.remove(detection_id)
-    relay.send("detection_dropped", {"detection_id": detection_id, "reason": "acms"})
+    if detections.remove(detection_id):
+        relay.send("detection_dropped", {"detection_id": detection_id, "reason": "acms"})
 
 
 @acms.on("pickup_status")
