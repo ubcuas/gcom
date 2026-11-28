@@ -10,50 +10,40 @@ import {
 } from "../api/endpoints";
 import DroneStatusCard from "../components/DroneStatusCard";
 import { openSnackbar } from "../store/slices/appSlice";
-import { useAppDispatch } from "../store/store";
+import { selectAircraftStatus, setTakeoffWaypoint } from "../store/slices/dataSlice";
+import { useAppDispatch, useAppSelector } from "../store/store";
 import { extractAxiosError } from "../utils/errorHandling";
 
-// ArduCopter mode names accepted by /flight_commander/set_mode
 const FLIGHT_MODES = ["GUIDED", "AUTO", "LOITER", "STABILIZE", "ALT_HOLD", "RTL", "LAND"];
 
 type LogEntry = { time: string; command: string; success: boolean; message: string };
 
-/**
- * Primary flight control page: each button calls a flight_commander ROS service on the aircraft
- * (ACMS) through the backend and the aircraft's GCSCommandsServer (HTTP). Routes are uploaded from
- * the Queue page (Replace / Append Route on Drone). Typical sequence:
- * Prepare takeoff -> Append route -> GUIDED -> Arm -> AUTO -> Start mission -> (later) RTL
- */
 export default function FlightCommands() {
     const dispatch = useAppDispatch();
+    const aircraft = useAppSelector(selectAircraftStatus);
     const [altitude, setAltitude] = useState("10");
     const [mode, setMode] = useState("GUIDED");
     const [busy, setBusy] = useState<string | null>(null);
     const [log, setLog] = useState<LogEntry[]>([]);
 
-    const run = async (command: string, call: () => Promise<AcmsCommandResult>) => {
+    const run = async (command: string, call: () => Promise<AcmsCommandResult>): Promise<boolean> => {
         setBusy(command);
-        let entry: LogEntry;
-        try {
-            const result = await call();
-            entry = { time: new Date().toLocaleTimeString(), command, ...result };
-        } catch (error) {
-            entry = {
-                time: new Date().toLocaleTimeString(),
-                command,
-                success: false,
-                message: extractAxiosError(error).message,
-            };
-        } finally {
-            setBusy(null);
-        }
+        const result = await call().catch((error) => ({ success: false, message: extractAxiosError(error).message }));
+        setBusy(null);
+        const message = result.message || (result.success ? "ok" : "failed");
+        const entry = { time: new Date().toLocaleTimeString(), command, success: result.success, message };
         setLog((prev) => [entry, ...prev].slice(0, 50));
-        dispatch(
-            openSnackbar({
-                message: `${command}: ${entry.message || (entry.success ? "ok" : "failed")}`,
-                severity: entry.success ? "success" : "error",
-            }),
-        );
+        dispatch(openSnackbar({ message: `${command}: ${message}`, severity: result.success ? "success" : "error" }));
+        return result.success;
+    };
+
+    const prepareTakeoff = async () => {
+        if (await run("Prepare takeoff", () => acmsPrepareTakeoff(altitudeValue))) {
+            const { latitude, longitude } = aircraft;
+            dispatch(
+                setTakeoffWaypoint({ id: "takeoff", name: "Takeoff", latitude, longitude, altitude: altitudeValue }),
+            );
+        }
     };
 
     const altitudeValue = parseFloat(altitude);
@@ -84,7 +74,7 @@ export default function FlightCommands() {
                             <Button
                                 variant="contained"
                                 disabled={disabled || !(altitudeValue > 0)}
-                                onClick={() => run("Prepare takeoff", () => acmsPrepareTakeoff(altitudeValue))}
+                                onClick={prepareTakeoff}
                             >
                                 Prepare takeoff
                             </Button>
@@ -174,7 +164,7 @@ export default function FlightCommands() {
                                     sx={{ fontFamily: "monospace" }}
                                     color={entry.success ? "success.main" : "error.main"}
                                 >
-                                    [{entry.time}] {entry.command}: {entry.message || (entry.success ? "ok" : "failed")}
+                                    [{entry.time}] {entry.command}: {entry.message}
                                 </Typography>
                             ))}
                         </Stack>
