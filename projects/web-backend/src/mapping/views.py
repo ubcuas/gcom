@@ -80,7 +80,7 @@ def process_area_of_interest(request):
 
 @require_http_methods(["GET"])
 def get_aeac_status(request):
-    """Connection health and latest traffic, for debugging."""
+    """Connection health and telemetry counters, for debugging. Traffic is at /api/aeac/traffic/."""
     from .aeac_forwarder import get_forwarder
 
     forwarder = get_forwarder()
@@ -93,7 +93,5 @@ def get_aeac_status(request):
             "connected": forwarder.ws is not None,
             "sent": forwarder.sent,
             "acked": forwarder.acked,
-            "traffic": forwarder.latest_traffic,
-            "traffic_received_at": forwarder.latest_traffic_at,
         }
     )

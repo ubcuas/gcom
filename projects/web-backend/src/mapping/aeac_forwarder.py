@@ -1,25 +1,33 @@
 import asyncio
 import json
-import os
-import time
+from contextlib import suppress
 from urllib.parse import quote
 
+from django.conf import settings
 from websockets.asyncio.client import connect
-from websockets.exceptions import ConnectionClosed
+from websockets.exceptions import ConnectionClosed, InvalidStatus
 
-DEFAULT_URL = "wss://o61e21rvtd.execute-api.ca-central-1.amazonaws.com/prod"
-RECONNECT_DELAY_S = 2
-MAX_RECONNECT_DELAY_S = 30
+from aeac_stream import state
+
+RECONNECT_DELAY_S = 1
+MAX_RECONNECT_DELAY_S = 10
+AUTH_FAILURE_CODES = (401, 403)
+
+
+def build_url(url, token):
+    separator = "&" if "?" in url else "?"
+    return f"{url}{separator}Authorization={quote(token, safe='')}"
+
+
+async def _noop():
+    pass
 
 
 class AeacForwarder:
-    def __init__(self, url, token, on_traffic=None):
-        separator = "&" if "?" in url else "?"
-        self.url = f"{url}{separator}Authorization={quote(token, safe='')}"
+    def __init__(self, url, on_update=None):
+        self.url = url
         self.ws = None
-        self.on_traffic = on_traffic
-        self.latest_traffic = None
-        self.latest_traffic_at = None
+        self.on_update = on_update or _noop
         self.sent = 0
         self.acked = 0
 
@@ -34,34 +42,54 @@ class AeacForwarder:
         except ConnectionClosed:
             return False
 
+    async def set_connection(self, status):
+        state.set_connection(status)
+        await self.on_update()
+
     async def run(self):
         delay = RECONNECT_DELAY_S
 
         while True:
+            await self.set_connection(state.CONNECTING)
             try:
                 async with connect(self.url, ping_interval=None) as ws:
                     self.ws = ws
                     delay = RECONNECT_DELAY_S
                     print("[AEAC] Connected")
+                    await self.set_connection(state.CONNECTED)
 
                     async for raw in ws:
                         await self.handle(raw)
 
+                print("[AEAC] Server closed the connection")
             except asyncio.CancelledError:
                 raise
+            except InvalidStatus as e:
+                code = e.response.status_code
+                if code in AUTH_FAILURE_CODES:
+                    self.ws = None
+                    print(f"[AEAC] Token rejected (HTTP {code}), not retrying")
+                    await self.set_connection(state.AUTH_FAILED)
+                    return
+                print(f"[AEAC] Handshake rejected (HTTP {code})")
             except Exception as e:
-                print(f"[AEAC] Connection lost: {type(e).__name__}: {e}")
+                print(f"[AEAC] Connection lost ({type(e).__name__})")
             finally:
                 self.ws = None
 
+            await self.set_connection(state.DISCONNECTED)
+            print(f"[AEAC] Reconnecting in {delay}s")
             await asyncio.sleep(delay)
             delay = min(delay * 2, MAX_RECONNECT_DELAY_S)
 
     async def handle(self, raw):
         try:
             message = json.loads(raw)
-        except json.JSONDecodeError:
-            print(f"[AEAC] Non-JSON message: {raw!r}")
+        except (TypeError, ValueError):
+            print("[AEAC] Dropped non-JSON message")
+            return
+
+        if not isinstance(message, dict):
             return
 
         event = message.get("event")
@@ -69,10 +97,8 @@ class AeacForwarder:
         if event == "telemetry_ack":
             self.acked += 1
         elif event == "traffic":
-            self.latest_traffic = message.get("payload")
-            self.latest_traffic_at = time.time()
-            if self.on_traffic:
-                await self.on_traffic(self.latest_traffic)
+            state.set_traffic(message.get("payload"))
+            await self.on_update()
         elif event == "infraction":
             print(f"[AEAC] INFRACTION: {message}")
         elif event == "error":
@@ -90,23 +116,42 @@ def get_forwarder():
     return forwarder
 
 
-def ensure_started(on_traffic=None):
+def ensure_started():
     global forwarder, task, disabled
 
     if disabled:
         return None
 
     if forwarder is None:
-        token = os.getenv("AEAC_CONNECTION_TOKEN", "").strip()
+        token = settings.AEAC_CONNECTION_TOKEN
         if not token:
-            print("[AEAC] AEAC_CONNECTION_TOKEN not set; forwarding disabled")
+            print("[AEAC] AEAC_CONNECTION_TOKEN not set; AEAC connection disabled")
             disabled = True
+            state.set_connection(state.DISABLED)
             return None
 
-        url = os.getenv("AEAC_WEBSOCKET_URL", DEFAULT_URL)
-        forwarder = AeacForwarder(url, token, on_traffic)
+        from websocket_connection.sockets import broadcast_aeac_traffic
 
-    if task is None or task.done():
+        url = build_url(settings.AEAC_WEBSOCKET_URL, token)
+        forwarder = AeacForwarder(url, on_update=broadcast_aeac_traffic)
+
+    if task is None or (task.done() and state.get_connection() != state.AUTH_FAILED):
         task = asyncio.get_running_loop().create_task(forwarder.run())
 
     return forwarder
+
+
+async def start():
+    ensure_started()
+
+
+async def stop():
+    global task
+
+    if task is None:
+        return
+
+    task.cancel()
+    with suppress(asyncio.CancelledError):
+        await task
+    task = None

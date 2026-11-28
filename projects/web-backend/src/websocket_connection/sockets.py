@@ -18,6 +18,10 @@ async def connect(sid: str, _: Mapping[str, Any]) -> None:
     print(f"[SOCKET] Client Connected (SID={sid})")
     await sio.emit("my_response", {"data": "Connected", "count": 0}, room=sid)
 
+    from aeac_stream.state import snapshot
+
+    await sio.emit("aeac_traffic", snapshot(), room=sid)
+
 
 @sio.event
 async def disconnect(sid: str) -> None:
@@ -78,6 +82,12 @@ async def annotation_update(sid: str, data: dict) -> None:
     )
 
 
+async def broadcast_aeac_traffic() -> None:
+    from aeac_stream.state import snapshot
+
+    await sio.emit("aeac_traffic", snapshot())
+
+
 @sio.on("drone_update")
 async def drone_update(sid: str, data: dict) -> None:
     """
@@ -113,16 +123,11 @@ def process_drone_update(data: dict) -> None:
     old_records.delete()
 
 
-async def broadcast_traffic(payload) -> None:
-    """Push AEAC traffic to every connected frontend."""
-    await sio.emit("aeac_traffic", payload)
-
-
 @sio.on("aeac_telemetry")
 async def aeac_telemetry(sid: str, data: dict) -> None:
     """Forward MPS-built telemetry to the AEAC competition server."""
     from mapping.aeac_forwarder import ensure_started
 
-    forwarder = ensure_started(on_traffic=broadcast_traffic)
+    forwarder = ensure_started()
     if forwarder is not None:
         await forwarder.send_telemetry(data)
