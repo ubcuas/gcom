@@ -24,4 +24,4 @@ MPS_ARGS="--port=$MPS_PORT"
 [ -n "$MPS_STATUS_PORT" ] && MPS_ARGS="$MPS_ARGS --status-port=$MPS_STATUS_PORT"
 
 # Start MPS in foreground
-python src/main.py $MPS_ARGS
+exec python src/main.py $MPS_ARGS
