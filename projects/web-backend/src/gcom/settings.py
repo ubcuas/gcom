@@ -158,3 +158,10 @@ SPECTACULAR_SETTINGS = {
 
 AWS_S3_BUCKET = os.getenv("AWS_S3_BUCKET")
 AWS_S3_REGION = os.getenv("AWS_S3_REGION", "us-east-1")
+
+AEAC_WEBSOCKET_URL = os.getenv(
+    "AEAC_WEBSOCKET_URL",
+    "wss://o61e21rvtd.execute-api.ca-central-1.amazonaws.com/prod",
+)
+AEAC_CONNECTION_TOKEN = os.getenv("AEAC_CONNECTION_TOKEN", "").strip()
+AEAC_STALE_SECONDS = float(os.getenv("AEAC_STALE_SECONDS", "5"))
