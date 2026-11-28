@@ -1,9 +1,16 @@
+pathDefaults:
+  # Pull camera streams over TCP. The default ("automatic") tries UDP first, but
+  # the Jetson's UDP packets can't reach MediaMTX inside Docker, so every
+  # connection would stall for a few seconds before falling back to TCP.
+  # TCP also copes better with packet loss over Tailscale or the radio link.
+  rtspTransport: tcp
+
 paths:
   # Synthetic publisher path for testing without a physical camera.
   test:
     source: publisher
 
-  # These names should match camera_names in camera_streaming/config/cameras.yaml.
+  # Pulled from the Jetson over Tailscale (uasjc-desktop is its Tailscale hostname).
   realsense:
     source: rtsp://uasjc-desktop:8554/realsense
     sourceOnDemand: yes
