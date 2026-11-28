@@ -100,6 +100,8 @@ services:
       - CHOKIDAR_USEPOLLING=true # Ensures HMR triggers across virtualized filesystems
       - VITE_MAPTILER_KEY=ioE7W2lCif3DO9oj1YJh
       - VITE_MEDIAMTX_URL=http://localhost:8889
+      # Which stream in docker/mediamtx.yml to show; "test" for the FFmpeg test stream
+      - VITE_MEDIAMTX_STREAM=realsense
 
   mediamtx:
     image: bluenviron/mediamtx:1

@@ -50,3 +50,16 @@ ffmpeg -re -stream_loop -1 -i docker/test-video.mp4 \
   -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -g 30 \
   -rtsp_transport tcp -f rtsp rtsp://localhost:8556/test
 ```
+
+## Checking a stream's frame rate
+
+With MediaMTX running, from the repo root:
+
+```bash
+docker/stream-fps.sh            # the realsense stream
+docker/stream-fps.sh test       # or any other stream name in mediamtx.yml
+```
+
+It prints the timestamp of every video frame in seconds, one per line, until you press `Ctrl+C`. The frame rate is 1 ÷ (the gap between two timestamps), or the number of timestamps within one second. The timestamps are the ones the Jetson puts on the frames, so they show the rate the Jetson actually sends, not how fast your machine reads it. That's the rate coming out of the Jetson's streaming pipeline, which can be lower than the camera's own rate if frames are dropped before encoding; compare with `ros2 topic hz` on the Jetson to find out.
+
+It only needs Docker and a bash shell (Linux, macOS, WSL or Git Bash), not a local FFmpeg. While it runs it counts as a viewer, so the Jetson stream keeps being pulled until you stop it.
