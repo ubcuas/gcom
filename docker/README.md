@@ -20,12 +20,17 @@ Jetson (uasjc-desktop) --RTSP over Tailscale--> MediaMTX (Docker, your laptop) -
    cp projects/web-frontend/.env.example projects/web-frontend/.env
    ```
 
-   If you already have one, make sure it contains these lines, or the frontend falls back to the `test` stream:
+   It should look like this (`projects/web-frontend/.env`):
 
    ```bash
+   VITE_MAPTILER_KEY=<your_maptiler_api_key_here>
+   # Where the frontend reaches MediaMTX
    VITE_MEDIAMTX_URL=http://localhost:8889
+   # Name of the stream in mediamtx.yml: realsense for the Jetson camera, test for the test video
    VITE_MEDIAMTX_STREAM=realsense
    ```
+
+   If you already have a `.env`, make sure it has the two `VITE_MEDIAMTX_*` lines, or the frontend falls back to the `test` stream.
 
 ## Running
 
