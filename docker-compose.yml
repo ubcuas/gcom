@@ -11,7 +11,7 @@ services:
       retries: 60
 
   mavproxy:
-    build: 
+    build:
       context: ./projects/mavproxy
       dockerfile: Dockerfile
     container_name: mavproxy
@@ -23,10 +23,10 @@ services:
     ports:
       - "14550:14550/udp"
       - "14551:14551/udp"
-    command: > 
-      mavproxy.py 
-      --master=tcp:sitl:5760 
-      --out=udpin:0.0.0.0:14550 
+    command: >
+      mavproxy.py
+      --master=tcp:sitl:5760
+      --out=udpin:0.0.0.0:14550
       --out=udpin:0.0.0.0:14551
       --default-modules=link,output,mode
       --nowait
@@ -90,7 +90,7 @@ services:
       context: ./projects/web-frontend
       dockerfile: Dockerfile
     ports:
-      - "1324:1324" 
+      - "1324:1324"
     volumes:
       # Bind mount host directory for React HMR
       - ./projects/web-frontend:/frontend
@@ -99,9 +99,6 @@ services:
     environment:
       - CHOKIDAR_USEPOLLING=true # Ensures HMR triggers across virtualized filesystems
       - VITE_MAPTILER_KEY=ioE7W2lCif3DO9oj1YJh
-      - VITE_MEDIAMTX_URL=http://localhost:8889
-      # Which stream in docker/mediamtx.yml to show; "test" for the FFmpeg test stream
-      - VITE_MEDIAMTX_STREAM=realsense
 
   mediamtx:
     image: bluenviron/mediamtx:1

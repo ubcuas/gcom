@@ -24,7 +24,6 @@
 - [ ] Start Mission Planner and connect to mavproxy
 - [ ] Start GCOM with startup script for all 3 services
   - **CHECK:** Ensure all three tmux windows have no errors
-- [ ] Start WebRTC signalling server with script + ngrok
   - Potentially update to new IP on server
 - [ ] Check GCOM frontend to see if drone made connection
 

@@ -21,10 +21,7 @@ npm i
 npm run dev
 ```
 ### Video stream
-The `/webrtc-test` page shows a camera stream from MediaMTX. It uses two optional settings in `.env`:
-
-- `VITE_MEDIAMTX_URL`: where MediaMTX is running (default `http://localhost:8889`)
-- `VITE_MEDIAMTX_STREAM`: which stream to show, as named in `docker/mediamtx.yml` (default `test`)
+The `/webrtc-test` page shows the MediaMTX stream named by `VITE_MEDIAMTX_STREAM` in `.env` (`realsense`, or `test` for the test video).
 
 See the [MediaMTX README](../../docker/README.md) for starting MediaMTX and publishing a test stream.
 
