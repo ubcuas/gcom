@@ -6,12 +6,6 @@ import { OdlcSessionSchema } from "../schemas/odlc";
 import type { OdlcImageRecord } from "../store/slices/dataSlice";
 import type { z } from "zod";
 
-// TODO: Implement new endpoint logic
-
-export const armDrone = async (arm: boolean) => {
-    return await api.put("/drone/arm", { arm });
-};
-
 // not to be confused with the current route
 // these are the waypoints currently loaded in the drone's mission queue
 // not the ones stored in the backend which may or may not have been posted to the drone
@@ -166,16 +160,11 @@ export const getArchiveObjectFetchUrl = (key: string): string => {
     return `${normalizedBase}vision/archive/object/?key=${encodeURIComponent(key)}`;
 };
 
-// Flight commands sent to ACMS's GCSCommandsServer through the backend (/api/acms/*).
-// Every endpoint answers { success, message }; non-2xx responses still carry a message.
 export type AcmsCommandResult = { success: boolean; message: string };
 
 export const acmsPrepareTakeoff = async (altitude: number): Promise<AcmsCommandResult> =>
     (await api.post("/acms/prepare_takeoff", { altitude })).data;
 
-// append=false replaces the aircraft's mission; append=true adds after it (e.g. after Prepare takeoff).
-// Only position and altitude are sent: ACMS flies every point as a plain waypoint, and a missing
-// altitude repeats the previous one.
 export const acmsAddRoute = async (waypoints: Waypoint[], append: boolean): Promise<AcmsCommandResult> =>
     (
         await api.post("/acms/add_route", {
@@ -192,10 +181,3 @@ export const acmsArm = async (arm: boolean): Promise<AcmsCommandResult> => (awai
 export const acmsStartMission = async (): Promise<AcmsCommandResult> => (await api.post("/acms/start_mission")).data;
 
 export const acmsRtl = async (): Promise<AcmsCommandResult> => (await api.post("/acms/rtl")).data;
-
-// The backend's WebSocket link to ACMS. "kicked" means another GCS client took over (close code 4001)
-// and the backend will not reconnect until restarted.
-export type AcmsLinkState = "connecting" | "connected" | "disconnected" | "kicked";
-export type AcmsLinkStatus = { state: AcmsLinkState; reason: string; url: string | null; since: number };
-
-export const getAcmsLinkStatus = async (): Promise<AcmsLinkStatus> => (await api.get("/acms/link_status")).data;

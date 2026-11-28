@@ -31,8 +31,6 @@ export default function WaypointStatusCard() {
     const fileInputRef = useRef<HTMLInputElement | null>(null);
     const [uploading, setUploading] = useState(false);
 
-    // Sends the route to ACMS. Replace overwrites the aircraft's mission; Append adds after it,
-    // so Prepare takeoff (Flight Commands page) followed by Append gives takeoff + route.
     const handleUpload = async (append: boolean) => {
         if (waypointQueue.length === 0) {
             dispatch(openSnackbar({ message: "No waypoints to upload" }));
