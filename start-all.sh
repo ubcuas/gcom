@@ -10,7 +10,6 @@ OS_NAME=$(uname -s)
 NETWORK_NAME="gcom-x_uasnet"
 SKIP_MISSION=false
 RUN_TARGET=""
-SIGNALING_SERVER_URL=""
 
 usage() {
     echo "Usage: $0 [--skip-mission]"
@@ -59,8 +58,6 @@ venv_activate_path() {
 }
 
 prompt_inputs() {
-    read -r -p "Signaling server URL (blank to use projects/web-frontend/.env): " SIGNALING_SERVER_URL
-
     if [ "$SKIP_MISSION" = true ]; then
         return
     fi
@@ -115,7 +112,7 @@ select_mavproxy_command() {
     if [ "$RUN_TARGET" = "sitl" ]; then
         MAV_ARGS="--master=tcp:127.0.0.1:5760 --out=udp:127.0.0.1:14550 --out=udp:127.0.0.1:14551"
     else
-        MAV_ARGS="--out=udp:127.0.0.1:14550 --out=udp:127.0.0.1:14551 --baudrate 115200" 
+        MAV_ARGS="--out=udp:127.0.0.1:14550 --out=udp:127.0.0.1:14551 --baudrate 115200"
     fi
 }
 
@@ -206,13 +203,7 @@ setup_web_backend() {
 
 setup_web_frontend() {
     local pane=$1
-    local env_prefix=""
-
-    if [ -n "$SIGNALING_SERVER_URL" ]; then
-        printf -v env_prefix "VITE_SIGNALING_SERVER_URL=%q " "$SIGNALING_SERVER_URL"
-    fi
-
-    tmux send-keys -t "$SESSION_NAME:0.$pane" "echo 'Starting web frontend'; cd '$PROJECTS_DIR/web-frontend' && ${env_prefix}npm run dev" C-m
+    tmux send-keys -t "$SESSION_NAME:0.$pane" "echo 'Starting web frontend'; cd '$PROJECTS_DIR/web-frontend' && npm run dev" C-m
 }
 
 start_all() {

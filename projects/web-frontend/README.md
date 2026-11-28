@@ -20,6 +20,11 @@ npm i
 ```
 npm run dev
 ```
+### Video stream
+The `/webrtc-test` page shows the MediaMTX stream named by `VITE_MEDIAMTX_STREAM` in `.env` (`realsense`, or `test` for the test video).
+
+See the [MediaMTX README](../../docker/README.md) for starting MediaMTX and publishing a test stream.
+
 ## Useful Links
 - MUI Component Reference - https://mui.com/material-ui/getting-started/
 - Socket.io Reference - https://socket.io/docs/v4/
