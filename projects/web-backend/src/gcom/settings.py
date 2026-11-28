@@ -15,8 +15,6 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from acms_link.link import ws_url_from_commands_url
-
 load_dotenv()
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -61,8 +59,7 @@ INSTALLED_APPS = [
     "mapping.apps.MappingConfig",
     "map_tiles.apps.MapTilesConfig",
     "vision.apps.VisionConfig",
-    "acms_commands.apps.AcmsCommandsConfig",
-    "acms_link.apps.AcmsLinkConfig",
+    "acms.apps.AcmsConfig",
 ]
 
 MIDDLEWARE = [
@@ -96,14 +93,8 @@ TEMPLATES = [
 
 ASGI_APPLICATION = "gcom.asgi.application"
 
-# GCSCommandsServer HTTP flight commands on the aircraft (ACMS), used by acms_commands.
-# Local ACMS dev container: http://localhost:8091; from GCOM's docker compose:
-# http://host.docker.internal:8091; real aircraft: http://<jetson-ip>:8091.
 ACMS_COMMANDS_URL = os.getenv("ACMS_COMMANDS_URL", "http://localhost:8091")
-
-# GCS-data WebSocket on the same ACMS server (messages pushed by ACMS), used by acms_link.
-# Defaults to ACMS_COMMANDS_URL's host and port with ws:// and path /ws. Empty disables the link.
-ACMS_WS_URL = os.getenv("ACMS_WS_URL", ws_url_from_commands_url(ACMS_COMMANDS_URL))
+ACMS_WS_URL = os.getenv("ACMS_WS_URL", "ws://localhost:8091/ws")
 
 
 # Database
@@ -157,16 +148,6 @@ STATIC_URL = "static/"
 # https://docs.djangoproject.com/en/5.0/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
-
-# Show the ACMS link's connect/disconnect/kick messages in the server console.
-LOGGING = {
-    "version": 1,
-    "disable_existing_loggers": False,
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
-    "loggers": {
-        "acms_link": {"handlers": ["console"], "level": "INFO", "propagate": False}
-    },
-}
 
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",

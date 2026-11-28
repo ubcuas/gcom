@@ -1,6 +1,6 @@
 from django.apps import AppConfig
 
 
-class AcmsCommandsConfig(AppConfig):
+class AcmsConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
-    name = "acms_commands"
+    name = "acms"
