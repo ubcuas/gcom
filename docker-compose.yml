@@ -76,7 +76,7 @@ services:
       - MISSION_PLANNER_URL=http://mission-planner:9000
       # ACMS GCSCommandsServer HTTP flight commands (its dev container publishes 8091 on the host)
       - ACMS_COMMANDS_URL=${ACMS_COMMANDS_URL:-http://host.docker.internal:8091}
-      # ACMS GCS-data WebSocket (detections, pickup status) on the same server
+      # ACMS GCS-data WebSocket (messages pushed by ACMS) on the same server
       - ACMS_WS_URL=${ACMS_WS_URL:-ws://host.docker.internal:8091/ws}
     # Linux: lets the container reach the host as host.docker.internal (Docker Desktop has it already)
     extra_hosts:

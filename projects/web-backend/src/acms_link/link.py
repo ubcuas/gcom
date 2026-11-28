@@ -7,12 +7,12 @@ ACMS pushes messages to one GCS client at a time over ws://<acms>:8091/ws:
 Handlers are registered SocketIO-style and are called with (data, payload), where payload is
 the raw bytes of a binary frame or None for a text frame:
 
-    @acms.on("detection_confirmed")
-    async def on_detection(data, payload): ...
+    @acms.on("some_message_type")
+    async def on_some_message(data, payload): ...
 
 `@acms.on_connect` listeners run after each successful (re)connect, before any frame from that
-connection is dispatched. ACMS re-sends its current state (every confirmed detection) on each
-connect, so listeners use this to discard state from the previous connection.
+connection is dispatched. ACMS re-sends its current state on each connect, so listeners use
+this to discard state from the previous connection.
 
 The link reconnects with exponential backoff after any failure or close, except close code
 4001: ACMS sends that to the old client when a newer GCS connects. Reconnecting would kick

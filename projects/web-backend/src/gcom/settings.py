@@ -101,7 +101,7 @@ ASGI_APPLICATION = "gcom.asgi.application"
 # http://host.docker.internal:8091; real aircraft: http://<jetson-ip>:8091.
 ACMS_COMMANDS_URL = os.getenv("ACMS_COMMANDS_URL", "http://localhost:8091")
 
-# GCS-data WebSocket on the same ACMS server (detections, pickup status), used by acms_link.
+# GCS-data WebSocket on the same ACMS server (messages pushed by ACMS), used by acms_link.
 # Defaults to ACMS_COMMANDS_URL's host and port with ws:// and path /ws. Empty disables the link.
 ACMS_WS_URL = os.getenv("ACMS_WS_URL", ws_url_from_commands_url(ACMS_COMMANDS_URL))
 
