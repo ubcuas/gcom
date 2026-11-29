@@ -181,3 +181,28 @@ export const acmsArm = async (arm: boolean): Promise<AcmsCommandResult> => (awai
 export const acmsStartMission = async (): Promise<AcmsCommandResult> => (await api.post("/acms/start_mission")).data;
 
 export const acmsRtl = async (): Promise<AcmsCommandResult> => (await api.post("/acms/rtl")).data;
+
+export const acmsAutonomousPickup = async (detectionId: number, target: Vec3): Promise<AcmsCommandResult> =>
+    (await api.post("/acms/autonomous_pickup", { detection_id: detectionId, target })).data;
+
+export type AcmsLinkState = "connecting" | "connected" | "disconnected" | "kicked";
+export type AcmsLinkStatus = { state: AcmsLinkState; reason: string; url: string | null; since: number };
+
+export const getAcmsLinkStatus = async (): Promise<AcmsLinkStatus> => (await api.get("/acms/link_status")).data;
+
+export type Vec3 = [number, number, number];
+
+export type AcmsDetection = {
+    detection_id: number;
+    bbox: [number, number, number, number];
+    image_width: number;
+    image_height: number;
+    confidence: number;
+    stamp: number;
+    target?: Vec3;
+    drone_position?: Vec3;
+    received_at: number;
+};
+
+export const getAcmsDetections = async (): Promise<(AcmsDetection & { image_url: string })[]> =>
+    (await api.get("/acms/detections")).data.detections;

@@ -1,4 +1,4 @@
-import { CloudQueue, EditLocationAlt, FlightTakeoff } from "@mui/icons-material";
+import { CloudQueue, Egg, EditLocationAlt, FlightTakeoff } from "@mui/icons-material";
 import Home from "@mui/icons-material/Home";
 import ImageSearchIcon from "@mui/icons-material/ImageSearch";
 import MapIcon from "@mui/icons-material/Map";
@@ -12,11 +12,12 @@ const linkMap: Record<string, number> = {
     "": 0,
     map: 1,
     "flight-commands": 2,
-    queue: 3,
-    "webrtc-test": 4,
-    "odlc-images": 5,
-    "depth-archive": 6,
-    settings: 7,
+    detections: 3,
+    queue: 4,
+    "webrtc-test": 5,
+    "odlc-images": 6,
+    "depth-archive": 7,
+    settings: 8,
 };
 
 export default function Nav() {
@@ -83,6 +84,14 @@ export default function Nav() {
                     }}
                     label={<FlightTakeoff />}
                     href="/flight-commands"
+                    LinkComponent={Link}
+                />
+                <Tab
+                    sx={{
+                        minWidth: 0,
+                    }}
+                    label={<Egg />}
+                    href="/detections"
                     LinkComponent={Link}
                 />
                 {/* <Tab

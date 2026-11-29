@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import struct
+import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -14,7 +15,13 @@ KICKED_CLOSE_CODE = 4001
 CONNECT_TIMEOUT_S = 5.0
 HEADER_LEN = struct.Struct(">I")
 
+CONNECTING = "connecting"
+CONNECTED = "connected"
+DISCONNECTED = "disconnected"
+KICKED = "kicked"
+
 Handler = Callable[[dict[str, Any], bytes | None], Awaitable[None]]
+Listener = Callable[..., Awaitable[None]]
 
 
 class FrameError(ValueError):
@@ -56,8 +63,11 @@ class AcmsLink:
         self.min_backoff = min_backoff
         self.max_backoff = max_backoff
         self._handlers: dict[str, Handler] = {}
+        self._status_listeners: list[Listener] = []
+        self._connect_listeners: list[Listener] = []
         self._unknown_types: set[str] = set()
         self._task: asyncio.Task | None = None
+        self.status = self._make_status(DISCONNECTED, "not started")
 
     def on(self, type_: str) -> Callable[[Handler], Handler]:
         """Decorator: call `handler(data, payload)` for every message of this type."""
@@ -67,6 +77,23 @@ class AcmsLink:
             return handler
 
         return register
+
+    def on_status(self, listener: Listener) -> Listener:
+        """Decorator: await `listener(status)` whenever the link state changes."""
+        self._status_listeners.append(listener)
+        return listener
+
+    def on_connect(self, listener: Listener) -> Listener:
+        """Decorator: await `listener()` after each successful connect, before its first frame."""
+        self._connect_listeners.append(listener)
+        return listener
+
+    def _make_status(self, state: str, reason: str) -> dict[str, Any]:
+        return {"state": state, "reason": reason, "url": self.url, "since": time.time()}
+
+    async def _set_status(self, state: str, reason: str = "") -> None:
+        self.status = self._make_status(state, reason)
+        await _notify(self._status_listeners, dict(self.status))
 
     async def dispatch(self, raw: str | bytes) -> None:
         """Parse one frame and run its handler. Bad frames and handler errors are logged."""
@@ -92,33 +119,29 @@ class AcmsLink:
         """Stay connected, reconnecting with backoff, until kicked (close code 4001) or cancelled."""
         backoff = self.min_backoff
         while True:
+            await self._set_status(CONNECTING, f"connecting to {self.url}")
             try:
                 ws = await connect(
                     self.url, max_size=None, open_timeout=CONNECT_TIMEOUT_S
                 )
             except Exception as e:
-                logger.warning(
-                    "ACMS link: cannot connect to %s: %s; retrying in %.1f s",
-                    self.url,
-                    str(e) or type(e).__name__,
-                    backoff,
-                )
+                reason = f"cannot connect to {self.url}: {str(e) or type(e).__name__}"
             else:
                 backoff = self.min_backoff
                 logger.info("ACMS link connected to %s", self.url)
-                code, reason = await self._read(ws)
+                await _notify(self._connect_listeners)
+                await self._set_status(CONNECTED)
+                code, close_reason = await self._read(ws)
                 if code == KICKED_CLOSE_CODE:
+                    reason = "kicked off by another GCS client (4001); not reconnecting"
                     logger.error(
-                        "ACMS link: kicked off by another GCS client (4001); not reconnecting. "
-                        "Restart the backend to take the link back."
+                        "ACMS link: %s. Restart the backend to take it back.", reason
                     )
+                    await self._set_status(KICKED, reason)
                     return
-                logger.warning(
-                    "ACMS link closed (code %s) %s; reconnecting in %.1f s",
-                    code,
-                    reason,
-                    backoff,
-                )
+                reason = f"connection closed (code {code}) {close_reason}".strip()
+            logger.warning("ACMS link: %s; retrying in %.1f s", reason, backoff)
+            await self._set_status(DISCONNECTED, reason)
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, self.max_backoff)
 
@@ -150,3 +173,11 @@ class AcmsLink:
             except asyncio.CancelledError:
                 pass
         self._task = None
+
+
+async def _notify(listeners: list[Listener], *args: Any) -> None:
+    for listener in listeners:
+        try:
+            await listener(*args)
+        except Exception:
+            logger.exception("ACMS link listener failed")
