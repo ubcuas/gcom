@@ -88,7 +88,6 @@ services:
       timeout: 3s
       retries: 60
 
-
   web-frontend:
     build:
       context: ./projects/web-frontend
@@ -103,7 +102,6 @@ services:
     environment:
       - CHOKIDAR_USEPOLLING=true # Ensures HMR triggers across virtualized filesystems
       - VITE_MAPTILER_KEY=ioE7W2lCif3DO9oj1YJh
-      - VITE_SIGNALING_SERVER_URL=ws://localhost:8081
 
   mediamtx:
     image: bluenviron/mediamtx:1
