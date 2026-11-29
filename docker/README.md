@@ -1,52 +1,34 @@
 # MediaMTX (Video Streaming)
 
-[MediaMTX](https://github.com/bluenviron/mediamtx) pulls the RealSense camera stream from the Jetson and serves it to the GCOM frontend. It runs in Docker on your laptop as the `mediamtx` service, configured by [`mediamtx.yml`](mediamtx.yml).
+[MediaMTX](https://github.com/bluenviron/mediamtx) pulls the RealSense stream from the Jetson and serves it to the GCOM frontend over WebRTC. Configured by [`mediamtx.yml`](mediamtx.yml).
 
 ```
-Jetson (uasjc-desktop) --RTSP over Tailscale--> MediaMTX (Docker, your laptop) --WebRTC--> GCOM in your browser
+Jetson (uasjc-desktop) --RTSP over Tailscale--> MediaMTX (Docker, laptop) --WebRTC--> GCOM in browser
 ```
 
 ## Setup
 
-1. Join the team's Tailscale network and check that the Jetson is online:
-
-   ```bash
-   tailscale status | grep uasjc-desktop
-   ```
-
-2. Create the frontend's `.env` file:
-
-   ```bash
-   cp projects/web-frontend/.env.example projects/web-frontend/.env
-   ```
-
-   If you already have one, make sure it contains these lines, or the frontend falls back to the `test` stream:
-
-   ```bash
-   VITE_MEDIAMTX_URL=http://localhost:8889
-   VITE_MEDIAMTX_STREAM=realsense
-   ```
+1. Join the team's Tailscale network and check the Jetson is online: `tailscale status | grep uasjc-desktop`
+2. `cp projects/web-frontend/.env.example projects/web-frontend/.env`. `VITE_MEDIAMTX_STREAM` picks the stream: `realsense` (Jetson) or `test`.
 
 ## Running
 
-1. Make sure the camera stream is running on the Jetson.
-2. Start MediaMTX from the repo root:
+1. Start the camera stream on the Jetson.
+2. `docker compose up -d mediamtx`
+3. Check `http://localhost:8889/realsense` shows video.
+4. Start the frontend, open `http://localhost:1324/webrtc-test`, click **Connect**.
 
-   ```bash
-   docker compose up -d mediamtx
-   ```
+- No video: `docker compose logs -f mediamtx`
+- Vite only reads `.env` on startup; restart the frontend after changing it.
 
-3. Open `http://localhost:8889/realsense` to check that video is reaching MediaMTX.
-4. Start the frontend (`npm run dev` in `projects/web-frontend`), open `http://localhost:1324/webrtc-test`, and click **Connect**.
-
-If there's no video, run `docker compose logs -f mediamtx` to check which stream the frontend asked for/errors pulling from the Jetson.
-
-Vite only reads `projects/web-frontend/.env` when it starts, so restart the frontend after changing it.
-
-**Without the Jetson:** set `VITE_MEDIAMTX_STREAM=test` and publish the looping test video from the repo root (needs [FFmpeg](https://ffmpeg.org/)):
+**Without the Jetson:** set `VITE_MEDIAMTX_STREAM=test` and publish the test video (needs FFmpeg):
 
 ```bash
 ffmpeg -re -stream_loop -1 -i docker/test-video.mp4 \
   -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -g 30 \
   -rtsp_transport tcp -f rtsp rtsp://localhost:8556/test
 ```
+
+## Checking frame rate
+
+`docker/stream-fps.sh [stream]` (default `realsense`) prints each frame's timestamp until `Ctrl+C`. FPS = timestamps per second. Timestamps come from the Jetson, so this is the rate its pipeline sends; compare with `ros2 topic hz` on the Jetson to spot dropped frames. Needs only Docker.

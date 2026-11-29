@@ -31,12 +31,6 @@ parse_args() {
 }
 
 prompt_inputs() {
-    local mediamtx_url
-    read -r -p "MediaMTX URL (blank for http://localhost:8889): " mediamtx_url
-    if [ -n "$mediamtx_url" ]; then
-        export VITE_MEDIAMTX_URL="$mediamtx_url"
-    fi
-
     while true; do
         read -r -p "Run via drone or SITL? [drone/sitl]: " RUN_TARGET
         RUN_TARGET=$(echo "$RUN_TARGET" | tr '[:upper:]' '[:lower:]')

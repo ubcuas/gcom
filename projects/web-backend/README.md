@@ -32,6 +32,10 @@ further control how your endpoint is displayed.
 
 ## Modules
 
+### ACMS
+
+Connects GCOM to the aircraft's onboard system: flight commands at `/api/acms/<command>` and a persistent WebSocket link. Set `ACMS_HOST` (`host:port`, default `localhost:8091`). Details: [src/acms/CLAUDE.md](src/acms/CLAUDE.md).
+
 ### Map Tiles
 
 #### Usage
