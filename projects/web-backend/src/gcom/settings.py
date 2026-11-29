@@ -93,8 +93,9 @@ TEMPLATES = [
 
 ASGI_APPLICATION = "gcom.asgi.application"
 
-ACMS_COMMANDS_URL = os.getenv("ACMS_COMMANDS_URL", "http://localhost:8091")
-ACMS_WS_URL = os.getenv("ACMS_WS_URL", "ws://localhost:8091/ws")
+ACMS_HOST = os.getenv("ACMS_HOST", "localhost:8091")
+ACMS_COMMANDS_URL = f"http://{ACMS_HOST}"
+ACMS_WS_URL = f"ws://{ACMS_HOST}/ws"
 
 
 # Database

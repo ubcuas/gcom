@@ -73,8 +73,7 @@ services:
       - SECRET_KEY="django-insecure-e27f6@t)*9q#vtf*v*hkl-2+86$&6ayj9fb+j+b-5_bjhne$h@"
       - DEBUG=True
       - MISSION_PLANNER_URL=http://mission-planner:9000
-      - ACMS_COMMANDS_URL=${ACMS_COMMANDS_URL:-http://host.docker.internal:8091}
-      - ACMS_WS_URL=${ACMS_WS_URL:-ws://host.docker.internal:8091/ws}
+      - ACMS_HOST=${ACMS_HOST:-host.docker.internal:8091}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:

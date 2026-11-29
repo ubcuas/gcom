@@ -23,7 +23,7 @@ def acms_reply(status=200, body=None, text=None):
     return response
 
 
-@override_settings(ACMS_COMMANDS_URL="http://acms:8091/")
+@override_settings(ACMS_COMMANDS_URL="http://acms:8091")
 class AcmsCommandsTest(SimpleTestCase):
     def _post(self, path, body=None, reply=None, error=None):
         with patch("acms.views.requests.post") as post:

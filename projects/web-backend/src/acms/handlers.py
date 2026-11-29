@@ -10,9 +10,9 @@ acms = AcmsLink(settings.ACMS_WS_URL)
 
 
 async def startup() -> None:
-    """ASGI lifespan startup: connect to ACMS unless ACMS_WS_URL is empty."""
-    if not acms.url:
-        logger.warning("ACMS_WS_URL is empty; ACMS link disabled")
+    """ASGI lifespan startup: connect to ACMS unless ACMS_HOST is empty."""
+    if not settings.ACMS_HOST:
+        logger.warning("ACMS_HOST is empty; ACMS link disabled")
         return
     acms.start()
 

@@ -12,7 +12,7 @@ READ_TIMEOUT_S = 20.0
 @require_POST
 def command(request, name: str) -> JsonResponse:
     """Forward a flight command to ACMS and relay its {"success", "message"} reply and status."""
-    url = f"{settings.ACMS_COMMANDS_URL.rstrip('/')}/{name}"
+    url = f"{settings.ACMS_COMMANDS_URL}/{name}"
     try:
         response = _post(url, request.body)
     except requests.Timeout:

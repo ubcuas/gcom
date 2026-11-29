@@ -93,8 +93,8 @@ class AcmsLink:
         backoff = self.min_backoff
         while True:
             try:
-                ws = await asyncio.wait_for(
-                    connect(self.url, max_size=None), CONNECT_TIMEOUT_S
+                ws = await connect(
+                    self.url, max_size=None, open_timeout=CONNECT_TIMEOUT_S
                 )
             except Exception as e:
                 logger.warning(
