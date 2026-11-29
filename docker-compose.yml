@@ -1,6 +1,10 @@
 services:
   sitl:
     image: ${UASITL_IMAGE:-ubcuas/uasitl:copter-4.5.5}
+    # SITL and the mavproxy container start only with `--profile sitl`. For the
+    # real drone, start-all.sh runs mavproxy on the host instead (USB radio can't
+    # be passed into Docker on macOS).
+    profiles: ["sitl"]
     # Optional for local debugging; CI doesn't need ports published.
     ports:
       - "5760:5760"
@@ -15,6 +19,7 @@ services:
       context: ./projects/mavproxy
       dockerfile: Dockerfile
     container_name: mavproxy
+    profiles: ["sitl"]
     tty: true
     stdin_open: true
     depends_on:
@@ -30,7 +35,6 @@ services:
       --out=udpin:0.0.0.0:14551
       --default-modules=link,output,mode
       --nowait
-      --daemon
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import os, sys; sys.exit(0 if any('mavproxy' in open(f'/proc/{p}/cmdline', 'rb').read().decode('utf-8', errors='ignore') for p in os.listdir('/proc') if p.isdigit() and os.path.exists(f'/proc/{p}/cmdline')) else 1)\""]
       interval: 5s
@@ -47,12 +51,19 @@ services:
       # future compatibility if main.py is parameterized later.
       - HOST=0.0.0.0
       - PORT=9000
-      - MAVLINK_CONNECTION_STRING=udpout:mavproxy:14550
+      # Drone mode (start-all.sh) overrides this to reach mavproxy on the host.
+      - MAVLINK_CONNECTION_STRING=${MAVLINK_CONNECTION_STRING:-udpout:mavproxy:14550}
       - STATUS_HOST=web-backend
       - STATUS_PORT=8000
     depends_on:
       mavproxy:
         condition: service_healthy
+        # mavproxy container only exists in the sitl profile.
+        required: false
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./projects/mission-planner/src:/mission-planner/src
     ports:
       - "9000:9000"
     healthcheck:
