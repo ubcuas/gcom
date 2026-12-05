@@ -1,7 +1,8 @@
-import { CloudQueue, EditLocationAlt } from "@mui/icons-material";
+import { CloudQueue, EditLocationAlt, FlightTakeoff } from "@mui/icons-material";
 import Home from "@mui/icons-material/Home";
 import ImageSearchIcon from "@mui/icons-material/ImageSearch";
 import MapIcon from "@mui/icons-material/Map";
+import MemoryIcon from "@mui/icons-material/Memory";
 import Settings from "@mui/icons-material/Settings";
 import VideocamIcon from "@mui/icons-material/Videocam";
 import { Paper, Tab, Tabs } from "@mui/material";
@@ -11,11 +12,13 @@ import { Link, useRoute } from "wouter";
 const linkMap: Record<string, number> = {
     "": 0,
     map: 1,
-    queue: 2,
-    "webrtc-test": 3,
-    "odlc-images": 4,
-    "depth-archive": 5,
-    settings: 6,
+    "flight-commands": 2,
+    queue: 3,
+    "webrtc-test": 4,
+    "odlc-images": 5,
+    "depth-archive": 6,
+    "jetson-status": 7,
+    settings: 8,
 };
 
 export default function Nav() {
@@ -76,6 +79,14 @@ export default function Nav() {
                     href="/map"
                     LinkComponent={Link}
                 />
+                <Tab
+                    sx={{
+                        minWidth: 0,
+                    }}
+                    label={<FlightTakeoff />}
+                    href="/flight-commands"
+                    LinkComponent={Link}
+                />
                 {/* <Tab
                     sx={{
                         minWidth: 0,
@@ -115,6 +126,15 @@ export default function Nav() {
                     label={<CloudQueue />}
                     href="/depth-archive"
                     LinkComponent={Link}
+                />
+                <Tab
+                    sx={{
+                        minWidth: 0,
+                    }}
+                    label={<MemoryIcon />}
+                    href="/jetson-status"
+                    LinkComponent={Link}
+                    title="Jetson status"
                 />
                 <Tab
                     sx={{

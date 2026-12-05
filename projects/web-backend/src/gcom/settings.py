@@ -59,6 +59,7 @@ INSTALLED_APPS = [
     "mapping.apps.MappingConfig",
     "map_tiles.apps.MapTilesConfig",
     "vision.apps.VisionConfig",
+    "acms.apps.AcmsConfig",
 ]
 
 MIDDLEWARE = [
@@ -91,6 +92,11 @@ TEMPLATES = [
 ]
 
 ASGI_APPLICATION = "gcom.asgi.application"
+
+ACMS_HOST = os.getenv("ACMS_HOST", "localhost:8091")
+ACMS_COMMANDS_URL = f"http://{ACMS_HOST}"
+ACMS_WS_URL = f"ws://{ACMS_HOST}/ws"
+ACMS_STATUS_URL = f"ws://{ACMS_HOST}/ws/status"
 
 
 # Database
