@@ -8,6 +8,7 @@ from django.test import Client, SimpleTestCase, override_settings
 from websockets.asyncio.server import serve
 
 from .link import AcmsLink, FrameError, parse_frame
+from .process_status import ROOM, AcmsStatusLink
 
 PAYLOAD = b"\x00\x01binary-payload"
 DATA = {"id": 3, "values": [1.0, 2.0]}
@@ -244,3 +245,149 @@ class ConnectionLoopTest(SimpleTestCase):
             finally:
                 await link.stop()
         self.assertTrue(all("cannot connect" in line for line in logs.output))
+
+
+class FakeSio:
+    """The parts of socketio.AsyncServer that AcmsStatusLink uses, recording emits and rooms."""
+
+    def __init__(self):
+        self.emitted = []
+        self.handlers = {}
+        self.rooms = set()
+        self.manager = self
+
+    def get_participants(self, namespace, room):
+        return ((sid, sid) for sid in sorted(self.rooms))
+
+    async def emit(self, event, data=None, room=None):
+        self.emitted.append((event, data, room))
+
+    async def enter_room(self, sid, room):
+        self.rooms.add(sid)
+
+    async def leave_room(self, sid, room):
+        self.rooms.discard(sid)
+
+    def on(self, event):
+        def register(handler):
+            self.handlers[event] = handler
+            return handler
+
+        return register
+
+    def events(self, name):
+        return [(data, room) for event, data, room in self.emitted if event == name]
+
+
+def status_frame(seq, **extra):
+    return json.dumps(
+        {
+            "type": "process_status",
+            "seq": seq,
+            "level": "alive",
+            "requested_level": "alive",
+            "auto": True,
+            "orchestrator": "ok",
+            "modules": {"vslam": {"alive": True}},
+            **extra,
+        }
+    )
+
+
+class FakeStatusAcms(FakeAcms):
+    """ACMS /ws/status: sends `frames`, then records what the client sends until it disconnects."""
+
+    def __init__(self, frames=()):
+        self.received = []
+        frames = list(frames)
+
+        async def script(ws, n):
+            for frame in frames:
+                await ws.send(frame)
+            async for message in ws:
+                self.received.append(json.loads(message))
+
+        super().__init__(script)
+
+
+class ProcessStatusTest(SimpleTestCase):
+    def link(self, url, sio):
+        link = AcmsStatusLink(url, sio, min_backoff=0.05, max_backoff=0.1)
+        link.register_events()
+        return link
+
+    async def test_acks_and_forwards_frames(self):
+        sio = FakeSio()
+        frames = [
+            status_frame(1),
+            "not json",
+            '{"type": "other", "seq": 2}',
+            status_frame(3),
+        ]
+        async with FakeStatusAcms(frames) as server:
+            link = self.link(server.url, sio)
+            with self.assertLogs("acms.process_status", "WARNING") as logs:
+                link.start()
+                try:
+                    await wait_until(lambda: {"ack": 3} in server.received)
+                finally:
+                    await link.stop()
+        self.assertEqual(
+            [m for m in server.received if "ack" in m], [{"ack": 1}, {"ack": 3}]
+        )
+        forwarded = sio.events("acms_process_status")
+        self.assertEqual(
+            [(frame["seq"], room) for frame, room in forwarded], [(1, ROOM), (3, ROOM)]
+        )
+        self.assertEqual(len(logs.output), 2)
+
+    async def test_level_follows_viewers(self):
+        sio = FakeSio()
+        async with FakeStatusAcms() as server:
+            link = self.link(server.url, sio)
+            link.start()
+            try:
+                # Nobody watching: ACMS is asked for the minimum
+                await wait_until(
+                    lambda: server.received == [{"level": "alive", "auto": True}]
+                )
+                await sio.handlers["acms_status_subscribe"](
+                    "viewer", {"level": "logs", "auto": False}
+                )
+                await wait_until(
+                    lambda: server.received[-1] == {"level": "logs", "auto": False}
+                )
+                await sio.handlers["acms_status_settings"](
+                    "viewer", {"level": "bogus"}
+                )  # ignored
+                await sio.handlers["acms_status_settings"]("viewer", {"level": "state"})
+                await wait_until(
+                    lambda: server.received[-1] == {"level": "state", "auto": False}
+                )
+                await sio.handlers["acms_status_unsubscribe"]("viewer")
+                await wait_until(
+                    lambda: server.received[-1] == {"level": "alive", "auto": False}
+                )
+            finally:
+                await link.stop()
+        self.assertEqual(len(server.received), 4)  # no repeats of unchanged settings
+
+    async def test_link_state_and_last_frame_for_new_viewer(self):
+        sio = FakeSio()
+        async with FakeStatusAcms([status_frame(7)]) as server:
+            link = self.link(server.url, sio)
+            link.start()
+            try:
+                await wait_until(lambda: link.last_frame is not None)
+                await sio.handlers["acms_status_subscribe"]("late", {})
+                self.assertIn(
+                    ({"connected": True}, "late"), sio.events("acms_status_link")
+                )
+                self.assertEqual(
+                    sio.events("acms_process_status")[-1], (link.last_frame, "late")
+                )
+            finally:
+                await link.stop()
+        self.assertEqual(
+            sio.events("acms_status_link")[-1], ({"connected": False}, ROOM)
+        )

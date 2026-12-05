@@ -34,7 +34,7 @@ further control how your endpoint is displayed.
 
 ### ACMS
 
-Connects GCOM to the aircraft's onboard system: flight commands at `/api/acms/<command>` and a persistent WebSocket link. Set `ACMS_HOST` (`host:port`, default `localhost:8091`). Details: [src/acms/CLAUDE.md](src/acms/CLAUDE.md).
+Connects GCOM to the aircraft's onboard system: flight commands at `/api/acms/<command>`, a persistent WebSocket link, and the onboard process status (module states and logs) relayed to the frontend's Jetson Processes page over socket.io (see `src/acms/process_status.py`). Set `ACMS_HOST` (`host:port`, default `localhost:8091`). Details: [src/acms/CLAUDE.md](src/acms/CLAUDE.md).
 
 ### Map Tiles
 
