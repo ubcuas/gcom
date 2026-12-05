@@ -2,6 +2,7 @@ import { CloudQueue, EditLocationAlt, FlightTakeoff } from "@mui/icons-material"
 import Home from "@mui/icons-material/Home";
 import ImageSearchIcon from "@mui/icons-material/ImageSearch";
 import MapIcon from "@mui/icons-material/Map";
+import MemoryIcon from "@mui/icons-material/Memory";
 import Settings from "@mui/icons-material/Settings";
 import VideocamIcon from "@mui/icons-material/Videocam";
 import { Paper, Tab, Tabs } from "@mui/material";
@@ -16,7 +17,8 @@ const linkMap: Record<string, number> = {
     "webrtc-test": 4,
     "odlc-images": 5,
     "depth-archive": 6,
-    settings: 7,
+    "jetson-status": 7,
+    settings: 8,
 };
 
 export default function Nav() {
@@ -124,6 +126,15 @@ export default function Nav() {
                     label={<CloudQueue />}
                     href="/depth-archive"
                     LinkComponent={Link}
+                />
+                <Tab
+                    sx={{
+                        minWidth: 0,
+                    }}
+                    label={<MemoryIcon />}
+                    href="/jetson-status"
+                    LinkComponent={Link}
+                    title="Jetson status"
                 />
                 <Tab
                     sx={{
